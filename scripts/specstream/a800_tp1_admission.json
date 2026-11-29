@@ -1,0 +1,36 @@
+{
+  "buckets": {
+    "4:2": {
+      "required_batch_size": 1,
+      "initial_ms": 83.99919,
+      "candidate_ms": 83.511383,
+      "window_ms": 189.79635620117188,
+      "min_target_host_tokens": 15728,
+      "measured_c1_guard_ms": 2
+    },
+    "4:4": {
+      "required_batch_size": 1,
+      "initial_ms": 108.687572,
+      "candidate_ms": 80.186921,
+      "window_ms": 189.07034301757812,
+      "min_target_host_tokens": 15733,
+      "measured_c1_guard_ms": 2
+    },
+    "4:6": {
+      "required_batch_size": 1,
+      "initial_ms": 95.6157905,
+      "candidate_ms": 65.67063300000001,
+      "window_ms": 165.39340209960938,
+      "min_target_host_tokens": 15580,
+      "measured_c1_guard_ms": 2
+    },
+    "4:8": {
+      "required_batch_size": 1,
+      "initial_ms": 123.4602485,
+      "candidate_ms": 64.55042399999999,
+      "window_ms": 167.1710662841797,
+      "min_target_host_tokens": 15753,
+      "measured_c1_guard_ms": 2
+    }
+  }
+}

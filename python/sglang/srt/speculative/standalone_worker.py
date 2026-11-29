@@ -176,9 +176,9 @@ class StandaloneWorker(EAGLEWorker):
             from sglang.srt.speculative.native_mps_draft_model import supports_native_draft_architecture
 
             if (self._native_draft_spill is None or server_args.enable_dp_attention
-                    or server_args.tp_size != 2 or server_args.pp_size != 1
+                    or server_args.tp_size not in (1, 2) or server_args.pp_size != 1
                     or not supports_native_draft_architecture(self.draft_model_runner.model_config)):
-                raise ValueError("Native round lookahead requires colocated TP2 Qwen3/InternLM2 and Draft spill")
+                raise ValueError("Native round lookahead requires colocated TP1 or TP2 Qwen3/InternLM2 and Draft spill")
             if parallel_trace is not None:
                 if "{rank}" in parallel_trace:
                     parallel_trace = parallel_trace.format(rank=tp_rank)

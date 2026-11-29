@@ -1513,7 +1513,9 @@ class _LookaheadTPGroup(GroupCoordinator):
 
 
 def make_lookahead_tp_group(base_group: GroupCoordinator) -> GroupCoordinator:
-    """Create and initialize the isolated Draft TP2 group on both ranks."""
+    """Reuse the CUDA TP1 group or initialize an isolated Draft TP2 group."""
+    if base_group.device.type == "cuda" and base_group.world_size == 1:
+        return base_group
     if (
         base_group.device.type != "cuda"
         or base_group.world_size != 2

@@ -99,6 +99,8 @@ class NativeRoundParallel:
         if enabled and os.getenv("SPECSTREAM_NATIVE_LOOKAHEAD_PROCESS", "0") == "1":
             from sglang.srt.speculative.native_mps_draft_executor import NativeMPSDraftExecutor
 
+            if self.tp_group.world_size != 2:
+                raise ValueError("MPS Draft lookahead requires TP2")
             if sm_limit or os.getenv("SPECSTREAM_NATIVE_JOINT_KV_GIB"):
                 raise ValueError("Native MPS lookahead requires unlimited SMs and a fixed KV layout")
             self.process_executor = NativeMPSDraftExecutor(worker.draft_model_runner, self.tp_group)

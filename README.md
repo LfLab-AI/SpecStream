@@ -4,7 +4,7 @@ SpecStream serves long-context speculative decoding with separate Target and Dra
 
 ## Installation
 
-Use Linux, two NVIDIA A800 GPUs, CUDA with MPS, Python 3.10 or newer, and a C++ compiler for the CPU attention extension. Install from the repository root.
+Use Linux, NVIDIA A800 GPUs, CUDA, Python 3.10 or newer, and a C++ compiler for the CPU attention extension. The dual-GPU launcher also uses NVIDIA MPS. Install from the repository root.
 
 ```sh
 python -m pip install -e ./python
@@ -20,9 +20,16 @@ python scripts/specstream/serve.py \
   --draft-model /models/Qwen3-0.6B
 ```
 
-For InternLM2 checkpoints, add `--internlm2` and use `--trust-remote-code` if your checkpoints require custom model code.
+For InternLM2 checkpoints, add `--internlm2`. Use `--tokenizer-path` for a separate tokenizer and `--trust-remote-code` if the checkpoints require custom model code.
 
-The launcher starts and stops a private MPS service. The default KV budgets and admission profile are for the dual-A800 configuration. Adjust the physical and logical KV slots, context length, and CPU affinity with the options in `serve.py --help`. Supply a measured timing profile with `--admission-profile` when changing hardware or model configurations. The profile maps batch and verification-width buckets to a Target window and Draft step costs.
+For single-GPU long-context serving, select one GPU and set `--tp-size 1`. This configuration uses CUDA streams.
+
+```sh
+CUDA_VISIBLE_DEVICES=0 python scripts/specstream/serve.py \
+  --tp-size 1 --target-model /models/Qwen3-32B --draft-model /models/Qwen3-0.6B
+```
+
+The dual-GPU launcher starts and stops a private MPS service. The default KV budgets and admission profiles are set for the selected A800 configuration. Adjust the physical and logical KV slots, context length, and CPU affinity with the options in `serve.py --help`. Supply a measured timing profile with `--admission-profile` when changing hardware or model configurations. The profile maps batch and verification-width buckets to a Target window and Draft step costs.
 
 ## End-to-end test
 
@@ -42,5 +49,10 @@ python scripts/specstream/check_e2e.py \
 ```
 
 The client reports completed requests, generated tokens, elapsed time, and end-to-end token throughput.
+
+## Runtime source
+
+- [`csrc/specstream_smctrl`](csrc/specstream_smctrl) contains the vendored `libsmctrl` library, its CUDA validator, and build files. SpecStream uses it for optional Texture Processing Cluster (TPC) partitioning, with masks scoped to a CUDA stream or a dedicated process. See the [build and validation guide](csrc/specstream_smctrl/README.md).
+- [`cpu_history_attention.cpp`](python/sglang/srt/speculative/spectre/drafter/cpu_history_attention.cpp) implements the Draft CPU attention kernel for offloaded KV, including AVX-512/AVX2 paths and OpenMP parallelism. [`cpu_history_attention.py`](python/sglang/srt/speculative/spectre/drafter/cpu_history_attention.py) manages the CPU KV pool, thread affinity, and kernel calls. [`split_attention.py`](python/sglang/srt/speculative/spectre/drafter/split_attention.py) merges the CPU and GPU attention results.
 
 SpecStream builds on [SGLang](https://github.com/sgl-project/sglang). See [LICENSE](LICENSE).

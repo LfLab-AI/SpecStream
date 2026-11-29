@@ -1,4 +1,4 @@
-"""Start SpecStream serving with a private CUDA MPS service."""
+"""Start SpecStream with single-GPU CUDA streams or dual-GPU MPS."""
 
 import argparse
 import json
@@ -16,33 +16,50 @@ def main():
     parser.add_argument("--draft-model", required=True)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=30000)
-    parser.add_argument("--target-gpu-slots", type=int, default=251992)
-    parser.add_argument("--draft-gpu-slots", type=int, default=251992)
-    parser.add_argument("--logical-slots", type=int, default=540672)
-    parser.add_argument("--context-length", type=int, default=16896)
-    parser.add_argument("--max-running-requests", type=int, default=32)
+    parser.add_argument("--tp-size", type=int, choices=(1, 2), default=2)
+    parser.add_argument("--tokenizer-path")
+    parser.add_argument("--target-gpu-slots", type=int)
+    parser.add_argument("--draft-gpu-slots", type=int)
+    parser.add_argument("--logical-slots", type=int)
+    parser.add_argument("--context-length", type=int)
+    parser.add_argument("--max-running-requests", type=int)
     parser.add_argument("--cpu-attention-threads", type=int, default=12)
     parser.add_argument("--cpu-attention-cpusets")
-    parser.add_argument("--admission-profile", type=Path, default=Path(__file__).with_name("a800_admission.json"))
+    parser.add_argument("--admission-profile", type=Path)
     parser.add_argument("--internlm2", action="store_true", help="Enable InternLM2 Target and Draft support")
     parser.add_argument("--trust-remote-code", action="store_true")
     args = parser.parse_args()
 
+    use_mps = args.tp_size == 2
+    if use_mps:
+        gpu_slots, logical_slots, context_length, requests = 251992, 540672, 16896, 32
+    elif args.internlm2:
+        gpu_slots, logical_slots, context_length, requests = 32483, 36896, 32800, 1
+    else:
+        gpu_slots, logical_slots, context_length, requests = 25421, 29696, 40960, 1
+    defaults = {
+        "target_gpu_slots": gpu_slots, "draft_gpu_slots": gpu_slots,
+        "logical_slots": logical_slots, "context_length": context_length,
+        "max_running_requests": requests,
+    }
+    for name, value in defaults.items():
+        if getattr(args, name) is None:
+            setattr(args, name, value)
+    if args.admission_profile is None:
+        name = "a800_admission.json" if use_mps else "a800_tp1_admission.json"
+        args.admission_profile = Path(__file__).with_name(name)
+
     if min(args.target_gpu_slots, args.draft_gpu_slots, args.context_length,
            args.max_running_requests, args.cpu_attention_threads) <= 0:
         parser.error("KV slots, context length, running requests and CPU threads must be positive")
-    if args.logical_slots < max(args.target_gpu_slots, args.draft_gpu_slots, args.context_length):
-        parser.error("--logical-slots must cover both GPU pools and the context length")
+    if args.logical_slots <= max(args.target_gpu_slots, args.draft_gpu_slots):
+        parser.error("--logical-slots must exceed each GPU KV pool")
     try:
         profile = json.loads(args.admission_profile.read_text(encoding="utf-8"))
         if not isinstance(profile.get("buckets"), dict) or not profile["buckets"]:
             parser.error("the admission profile needs a nonempty buckets object")
     except (OSError, ValueError, AttributeError) as error:
         parser.error(str(error))
-
-    mps = shutil.which("nvidia-cuda-mps-control")
-    if mps is None:
-        parser.error("nvidia-cuda-mps-control must be on PATH")
 
     env = dict(
         os.environ,
@@ -65,7 +82,7 @@ def main():
         SPECSTREAM_NATIVE_MULTI_Q_GRAPH="0",
         SPECSTREAM_NATIVE_ROUND_PARALLEL="1",
         SPECSTREAM_NATIVE_TARGET_FIRST_LOOKAHEAD="1",
-        SPECSTREAM_NATIVE_LOOKAHEAD_PROCESS="1",
+        SPECSTREAM_NATIVE_LOOKAHEAD_PROCESS="1" if use_mps else "0",
         SPECSTREAM_NATIVE_LOOKAHEAD_SM_LIMIT="0",
         SPECSTREAM_NATIVE_LOOKAHEAD_ADMISSION=str(args.admission_profile.resolve()),
         SPECSTREAM_NATIVE_SEGMENT_STRIDE="8",
@@ -80,7 +97,7 @@ def main():
     command = [
         sys.executable, "-m", "sglang.launch_server",
         "--model-path", args.target_model, "--speculative-draft-model-path", args.draft_model,
-        "--host", args.host, "--port", str(args.port), "--tp-size", "2",
+        "--host", args.host, "--port", str(args.port), "--tp-size", str(args.tp_size),
         "--dtype", "bfloat16", "--attention-backend", "fa3", "--page-size", "1",
         "--speculative-algorithm", "STANDALONE", "--speculative-num-steps", "7",
         "--speculative-num-draft-tokens", "8", "--speculative-eagle-topk", "1",
@@ -88,12 +105,21 @@ def main():
         "--max-total-tokens", str(args.target_gpu_slots),
         "--max-running-requests", str(args.max_running_requests),
         "--chunked-prefill-size", "4096", "--prefill-max-requests", "1",
-        "--mem-fraction-static", "0.95",
+        "--mem-fraction-static", "0.95" if use_mps else "0.98",
         "--disable-radix-cache", "--disable-overlap-schedule", "--disable-cuda-graph",
         "--disable-piecewise-cuda-graph", "--skip-server-warmup",
     ]
+    if args.tokenizer_path:
+        command.extend(("--tokenizer-path", args.tokenizer_path))
     if args.trust_remote_code:
         command.append("--trust-remote-code")
+
+    if not use_mps:
+        return subprocess.run(command, env=env).returncode
+
+    mps = shutil.which("nvidia-cuda-mps-control")
+    if mps is None:
+        parser.error("nvidia-cuda-mps-control must be on PATH")
 
     with TemporaryDirectory(prefix="specstream-mps-") as directory:
         log = Path(directory, "logs")

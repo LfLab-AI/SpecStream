@@ -85,7 +85,7 @@ class ModelRunnerKVCacheMixin:
                 and config.num_key_value_heads == 8
                 and self.model_config.head_dim == self.model_config.v_head_dim == 128
                 and self.kv_cache_dtype == torch.bfloat16
-                and self.server_args.tp_size == 2)
+                and self.server_args.tp_size in (1, 2))
 
     def _native_target_pool_sizes(self: ModelRunner) -> Optional[Tuple[int, int]]:
         physical = os.getenv("SPECSTREAM_NATIVE_TARGET_GPU_SLOTS")
@@ -102,7 +102,7 @@ class ModelRunnerKVCacheMixin:
         if (
             args.speculative_algorithm != "STANDALONE"
             or args.speculative_eagle_topk != 1 or args.page_size != 1
-            or args.tp_size != 2 or args.pp_size != 1 or args.attn_cp_size != 1
+            or args.tp_size not in (1, 2) or args.pp_size != 1 or args.attn_cp_size != 1
             or args.enable_dp_attention or self.enable_hisparse
             or args.disaggregation_mode != "null" or not args.disable_radix_cache
             or not args.disable_overlap_schedule or args.enable_hierarchical_cache
@@ -116,7 +116,7 @@ class ModelRunnerKVCacheMixin:
         ):
             raise ValueError(
                 "Native Target overflow requires dense BF16 Qwen3/InternLM2 STANDALONE, FA3, "
-                "TP2, topk=1, page_size=1 and ordinary scheduling without shared cache"
+                "TP1 or TP2, topk=1, page_size=1 and ordinary scheduling without shared cache"
             )
         return physical, logical
 
