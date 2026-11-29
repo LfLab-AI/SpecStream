@@ -235,7 +235,9 @@ class NativeRoundParallel:
             batch.req_pool_indices, :int(lengths.max())
         ].cpu().numpy()
         history = [row[:n] for row, n in zip(table, lengths)]
-        protected = np.concatenate([row[-(spill.strict_gpu_tail or 128):] for row in history])
+        protected = np.empty(0, dtype=np.int64)
+        if not spill.strict_gpu_resident:
+            protected = np.concatenate([row[-(spill.strict_gpu_tail or 128):] for row in history])
         spill._allocate_writes(logical.reshape(-1), protected)
         gpu_prefix, cpu_prefix = [], []
         for row in history:
@@ -488,10 +490,14 @@ class _Round:
             self.owner.target_only_mapping = True
             self.activated_gpu_draft_mapping = True
             self.worker._update_native_draft_graphs()
-        self.gpu_only_scratch = self.owner.target_only_mapping and spill.cpu_resident_tokens == 0
+        self.gpu_only_scratch = (
+            self.owner.target_only_mapping or spill.strict_gpu_resident
+        ) and spill.cpu_resident_tokens == 0
         rows = torch.tensor(self.rows, dtype=torch.int64, device=device)
         current = batch.out_cache_loc.view(self.batch_size, self.width).index_select(0, rows).cpu().numpy()
-        protected = np.concatenate([row[-(spill.strict_gpu_tail or 128):] for row in history])
+        protected = np.empty(0, dtype=np.int64)
+        if not spill.strict_gpu_resident:
+            protected = np.concatenate([row[-(spill.strict_gpu_tail or 128):] for row in history])
         unprotected_gpu = max(0, spill.gpu_slots - len(spill.gpu_free) - int(
             np.count_nonzero(spill.gpu_map[protected])
         ))

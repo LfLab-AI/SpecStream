@@ -51,6 +51,7 @@ class NativeDraftSpill:
         self.rank = rank
         self.tp_threads = tp_threads
         self.strict_gpu_tail = int(os.getenv("SPECSTREAM_NATIVE_STRICT_GPU_TAIL", "0"))
+        self.strict_gpu_resident = False
         self.gpu_map = None
         self.cpu_map = None
         self.cpu_attention_calls = 0
@@ -101,6 +102,8 @@ class NativeDraftSpill:
         # full logical lifetime, including after GPU capacity is returned.
         capacity = self.cpu_capacity
         self.cpu_free = list(range(capacity, 0, -1))
+        if self.strict_gpu_resident:
+            return
         make_history = getattr(self, "history_factory", CpuHistoryAttention)
         self.history = make_history(
             self.pool.layer_num, capacity + 1, self.pool.head_num,
@@ -174,6 +177,8 @@ class NativeDraftSpill:
             raise RuntimeError("Attention tried to rewrite a committed CPU Draft slot")
         deficit = max(0, len(new) - len(self.gpu_free))
         if deficit:
+            if self.strict_gpu_resident:
+                raise RuntimeError(f"GPU-resident Draft KV pool needs {deficit} more physical slots")
             if deficit > len(self.cpu_free):
                 raise RuntimeError("Insufficient host Draft KV slots")
             eligible = self.gpu_map > 0
@@ -198,10 +203,25 @@ class NativeDraftSpill:
                 self.prefill_own_evicted += int(np.count_nonzero(self.prompt_priority[victims] == 2))
         self.gpu_map[new] = [self.gpu_free.pop() for _ in new]
 
+    def require_gpu_resident(self):
+        if self.cpu_resident_tokens or self.spilled_records:
+            raise RuntimeError("GPU-resident Draft was configured after KV was moved to CPU")
+        self.strict_gpu_resident = True
+        self.strict_gpu_tail = self.gpu_slots
+        self.cpu_capacity = 0
+        self.prefer_prompt_gpu = False
+        self.prompt_priority = None
+        if self.active:
+            self.cpu_free.clear()
+            self.history = None
+            self.split = None
+
     def _migrate_gpu_victims(self, victims):
         count = len(victims)
         if not count:
             return
+        if self.strict_gpu_resident:
+            raise RuntimeError("GPU-resident Draft KV cannot be moved to CPU")
         if count > len(self.cpu_free):
             raise RuntimeError("Insufficient host Draft KV slots")
         src = self.gpu_map[victims]
@@ -271,9 +291,10 @@ class NativeDraftSpill:
             )
             if not np.array_equal(writes, expected_writes):
                 raise RuntimeError("New Draft KV must be the causal suffix of each request")
-            protected = np.concatenate(
-                [row[max(0, n - (self.strict_gpu_tail or 128)):n] for row, n in zip(rows, base_lengths)]
-            )
+            protected = np.empty(0, dtype=np.int64)
+            if not self.strict_gpu_resident:
+                tail = self.strict_gpu_tail or 128
+                protected = np.concatenate([row[max(0, n - tail):n] for row, n in zip(rows, base_lengths)])
             active_prompts = self._allocate_for_batch(writes, protected, rows, q_lengths, batch.forward_mode)
             gpu_rows = []
             host_rows = []

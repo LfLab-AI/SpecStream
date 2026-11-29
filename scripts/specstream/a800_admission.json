@@ -1,0 +1,172 @@
+{
+  "buckets": {
+    "4:2": {
+      "initial_ms": 95.100925,
+      "candidate_ms": 99.105789,
+      "window_ms": 284.20671400000003,
+      "min_target_host_tokens": 166202,
+      "h2d_ms_per_gib": 55.48424803961083
+    },
+    "4:4": {
+      "initial_ms": 113.11841354370117,
+      "candidate_ms": 99.105789,
+      "window_ms": 302.22420254370115,
+      "min_target_host_tokens": 176006,
+      "h2d_ms_per_gib": 55.10450331351057
+    },
+    "4:6": {
+      "initial_ms": 168.63914847373962,
+      "candidate_ms": 99.105789,
+      "window_ms": 357.74493747373964,
+      "min_target_host_tokens": 213701,
+      "h2d_ms_per_gib": 55.252108233247824
+    },
+    "4:8": {
+      "initial_ms": 292.77553455829616,
+      "candidate_ms": 99.105789,
+      "window_ms": 481.8813235582962,
+      "min_target_host_tokens": 327870,
+      "h2d_ms_per_gib": 55.2712843132968
+    },
+    "8:2": {
+      "initial_ms": 95.100925,
+      "candidate_ms": 99.105789,
+      "window_ms": 284.20671400000003,
+      "min_target_host_tokens": 104115,
+      "h2d_ms_per_gib": 53.564395479224764
+    },
+    "8:4": {
+      "initial_ms": 132.1472007036209,
+      "candidate_ms": 99.105789,
+      "window_ms": 321.2529897036209,
+      "min_target_host_tokens": 123140,
+      "h2d_ms_per_gib": 53.82918616617223
+    },
+    "8:6": {
+      "initial_ms": 178.16082526136327,
+      "candidate_ms": 99.105789,
+      "window_ms": 367.26661426136326,
+      "min_target_host_tokens": 167982,
+      "h2d_ms_per_gib": 54.09217835730941
+    },
+    "8:8": {
+      "initial_ms": 365.572908782959,
+      "candidate_ms": 99.105789,
+      "window_ms": 554.678697782959,
+      "min_target_host_tokens": 267766,
+      "h2d_ms_per_gib": 53.97992797019794
+    },
+    "16:2": {
+      "initial_ms": 103.41034654776254,
+      "candidate_ms": 99.105789,
+      "window_ms": 292.51613554776253,
+      "min_target_host_tokens": 81353,
+      "h2d_ms_per_gib": 50.8088041570869
+    },
+    "16:4": {
+      "initial_ms": 136.3544713805119,
+      "candidate_ms": 102.70856730143228,
+      "window_ms": 329.0630386819442,
+      "min_target_host_tokens": 93030,
+      "h2d_ms_per_gib": 46.6961073568352
+    },
+    "16:6": {
+      "initial_ms": 188.85291244044447,
+      "candidate_ms": 99.105789,
+      "window_ms": 377.9587014404445,
+      "min_target_host_tokens": 103044,
+      "h2d_ms_per_gib": 45.89388092995406
+    },
+    "16:8": {
+      "initial_ms": 442.67018298749565,
+      "candidate_ms": 99.105789,
+      "window_ms": 631.7759719874956,
+      "min_target_host_tokens": 164534,
+      "h2d_ms_per_gib": 46.07290723409132
+    },
+    "24:2": {
+      "initial_ms": 155.11551982164383,
+      "candidate_ms": 99.105789,
+      "window_ms": 344.22130882164385,
+      "min_target_host_tokens": 95733,
+      "h2d_ms_per_gib": 50.8088041570869
+    },
+    "24:4": {
+      "initial_ms": 204.53170707076788,
+      "candidate_ms": 154.06285095214844,
+      "window_ms": 448.5945580229163,
+      "min_target_host_tokens": 126823,
+      "h2d_ms_per_gib": 46.6961073568352
+    },
+    "24:6": {
+      "initial_ms": 283.2793686606667,
+      "candidate_ms": 125.85062408447266,
+      "window_ms": 499.12999274513936,
+      "min_target_host_tokens": 136079,
+      "h2d_ms_per_gib": 45.89388092995406
+    },
+    "24:8": {
+      "initial_ms": 664.0052744812435,
+      "candidate_ms": 124.65220133463542,
+      "window_ms": 878.6574758158789,
+      "min_target_host_tokens": 228830,
+      "h2d_ms_per_gib": 46.07290723409132
+    },
+    "31:2": {
+      "initial_ms": 200.35754643628997,
+      "candidate_ms": 99.105789,
+      "window_ms": 389.46333543629,
+      "min_target_host_tokens": 108315,
+      "h2d_ms_per_gib": 50.8088041570869
+    },
+    "31:4": {
+      "initial_ms": 264.18678829974186,
+      "candidate_ms": 198.99784914652508,
+      "window_ms": 553.184637446267,
+      "min_target_host_tokens": 156391,
+      "h2d_ms_per_gib": 46.6961073568352
+    },
+    "31:6": {
+      "initial_ms": 365.9025178533612,
+      "candidate_ms": 162.55705610911053,
+      "window_ms": 618.4595739624717,
+      "min_target_host_tokens": 168613,
+      "h2d_ms_per_gib": 45.89388092995406
+    },
+    "31:8": {
+      "initial_ms": 857.673479538273,
+      "candidate_ms": 161.00909339057077,
+      "window_ms": 1131.869525476493,
+      "min_target_host_tokens": 294774,
+      "h2d_ms_per_gib": 46.07290723409132
+    },
+    "32:2": {
+      "initial_ms": 206.8206930955251,
+      "candidate_ms": 99.105789,
+      "window_ms": 395.9264820955251,
+      "min_target_host_tokens": 110113,
+      "h2d_ms_per_gib": 50.8088041570869
+    },
+    "32:4": {
+      "initial_ms": 272.7089427610238,
+      "candidate_ms": 205.41713460286456,
+      "window_ms": 568.1260773638884,
+      "min_target_host_tokens": 160616,
+      "h2d_ms_per_gib": 46.6961073568352
+    },
+    "32:6": {
+      "initial_ms": 377.70582488088894,
+      "candidate_ms": 167.8008321126302,
+      "window_ms": 635.5066569935191,
+      "min_target_host_tokens": 173260,
+      "h2d_ms_per_gib": 45.89388092995406
+    },
+    "32:8": {
+      "initial_ms": 885.3403659749913,
+      "candidate_ms": 166.20293511284723,
+      "window_ms": 1168.3814456531538,
+      "min_target_host_tokens": 304282,
+      "h2d_ms_per_gib": 46.07290723409132
+    }
+  }
+}

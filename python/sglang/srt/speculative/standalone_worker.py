@@ -173,12 +173,12 @@ class StandaloneWorker(EAGLEWorker):
             raise ValueError("SPECSTREAM_NATIVE_ROUND_PARALLEL must be 0 or 1")
         if parallel_setting == "1" or parallel_trace:
             from sglang.srt.speculative.native_round_parallel import NativeRoundParallel
+            from sglang.srt.speculative.native_mps_draft_model import supports_native_draft_architecture
 
             if (self._native_draft_spill is None or server_args.enable_dp_attention
                     or server_args.tp_size != 2 or server_args.pp_size != 1
-                    or self.draft_model_runner.model_config.hf_config.architectures
-                    != ["Qwen3ForCausalLM"]):
-                raise ValueError("Native round lookahead requires colocated TP2 Qwen3 and Draft spill")
+                    or not supports_native_draft_architecture(self.draft_model_runner.model_config)):
+                raise ValueError("Native round lookahead requires colocated TP2 Qwen3/InternLM2 and Draft spill")
             if parallel_trace is not None:
                 if "{rank}" in parallel_trace:
                     parallel_trace = parallel_trace.format(rank=tp_rank)
@@ -198,11 +198,13 @@ class StandaloneWorker(EAGLEWorker):
     def _get_native_exact_tail(self, target, draft):
         if not hasattr(self, "_native_exact_tail"):
             self._native_exact_tail = None
-            size = int(os.getenv("SPECSTREAM_NATIVE_STRICT_GPU_TAIL", "0"))
-            if size:
+            target_size = int(os.getenv("SPECSTREAM_NATIVE_STRICT_GPU_TAIL", "0"))
+            if target_size:
                 from sglang.srt.speculative.native_exact_kv_tail import NativeExactKVTail
 
-                self._native_exact_tail = NativeExactKVTail(self, target, draft, size)
+                draft_tail = os.getenv("SPECSTREAM_NATIVE_STRICT_DRAFT_GPU_TAIL", "512")
+                draft_size = "resident" if draft_tail == "resident" else int(draft_tail)
+                self._native_exact_tail = NativeExactKVTail(self, target, draft, target_size, draft_size)
         return self._native_exact_tail
 
     def _update_native_draft_graphs(self):

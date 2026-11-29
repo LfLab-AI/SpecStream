@@ -45,7 +45,7 @@ class LookaheadAdmission:
         # Prior window is an estimate; the GPU completion event is still the
         # authority for stopping. Leave room for synchronization and jitter.
         window = profile["window_ms"]
-        guard = max(75.0, 0.08 * window)
+        guard = float(profile.get("measured_c1_guard_ms", max(75.0, 0.08 * window)))
         return {
             "key": key, "initial_ms": initial, "candidate_ms": candidate,
             "window_ms": window, "guard_ms": guard,

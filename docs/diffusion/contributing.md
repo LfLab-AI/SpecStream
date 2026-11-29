@@ -14,14 +14,6 @@ support_new_models
 ci_perf
 ```
 
-## On AI-Assisted ("Vibe Coding") PRs
-
-Vibe-coded PRs are welcome — we judge code quality, not how it was produced. The bar is the same for all PRs:
-
-- **No over-commenting.** If the name says it all, skip the docstring.
-- **No over-catching.** Don't guard against errors that virtually never happen in practice.
-- **Test before submitting.** AI-generated code can be subtly wrong — verify correctness end-to-end.
-
 ## Commit Message Convention
 
 We follow a structured commit message format to maintain a clean history.

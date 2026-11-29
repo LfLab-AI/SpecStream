@@ -6,6 +6,7 @@ CUDA access across processes and drain the child before recycling any slot.
 """
 
 from copy import copy
+import os
 from types import SimpleNamespace
 
 import torch
@@ -17,9 +18,17 @@ _POOL_FIELDS = (
 )
 
 
+def supports_native_draft_architecture(model_config):
+    architecture = model_config.hf_config.architectures
+    return architecture == ["Qwen3ForCausalLM"] or (
+        os.getenv("SPECSTREAM_NATIVE_INTERNLM") == "1" and architecture == ["InternLM2ForCausalLM"]
+    )
+
+
 def export_draft_model_state(runner):
     """Describe one loaded TP shard and export its original CUDA tensor views."""
     from sglang.srt.mem_cache.memory_pool import MHATokenToKVPool
+    from sglang.srt.model_loader.utils import get_model_architecture
 
     args = runner.server_args
     model_config = runner.model_config
@@ -36,7 +45,7 @@ def export_draft_model_state(runner):
         or args.speculative_eagle_topk != 1
         or not args.disable_cuda_graph
         or not args.disable_piecewise_cuda_graph
-        or model_config.hf_config.architectures != ["Qwen3ForCausalLM"]
+        or not supports_native_draft_architecture(model_config)
         or model_config.quantization is not None
         or model_config.dtype != torch.bfloat16
         or type(pool) is not MHATokenToKVPool
@@ -45,7 +54,10 @@ def export_draft_model_state(runner):
         or pool.layer_transfer_counter is not None
         or getattr(pool, "native_joint_arena", None) is not None
     ):
-        raise ValueError("MPS lookahead needs BF16 Qwen3 TP2, FA3, no graphs and static GPU Draft KV")
+        raise ValueError("MPS lookahead needs BF16 Qwen3/InternLM2 TP2, FA3, no graphs and a static MHA KV pool")
+    model_class, _ = get_model_architecture(model_config)
+    if type(runner.model) is not model_class:
+        raise ValueError("MPS lookahead requires the native SGLang Draft model")
 
     # Rotary caches are nonpersistent buffers. A state_dict alone omits them.
     bindings = {}
@@ -66,9 +78,17 @@ def export_draft_model_state(runner):
             module_name, _, member = name.rpartition(".")
             buffers[name] = moved_buffers[key]
             runner.model.get_submodule(module_name)._buffers[member] = buffers[name]
+    wire_args = copy(args)
+    if model_config.hf_config.model_type == "internlm2":
+        # The cached Target ModelConfig is also a process-local HF class.
+        # ServerArgs.get_model_config() can reload it if the child needs it.
+        wire_args.__dict__.pop("model_config", None)
     return {
-        "server_args": copy(args),
-        "model_config": copy(model_config),
+        "server_args": wire_args,
+        # A remote-code HF config class is process-local and cannot be pickled reliably.
+        "model_config": None if model_config.hf_config.model_type == "internlm2" else copy(model_config),
+        "internlm_config_source": (args.speculative_draft_model_path, args.speculative_draft_model_revision)
+        if model_config.hf_config.model_type == "internlm2" else None,
         "gpu_id": runner.gpu_id,
         "tp_rank": runner.tp_rank,
         "parameters": dict(export_tensors(runner.model.named_parameters(remove_duplicate=False))),
@@ -161,8 +181,7 @@ class NativeMPSDraftModel:
         )
         from sglang.srt.layers.attention.flashattention_backend import FlashAttentionBackend
         from sglang.srt.layers.dp_attention import initialize_dp_attention
-        from sglang.srt.model_loader.utils import set_default_torch_dtype
-        from sglang.srt.models.qwen3 import Qwen3ForCausalLM
+        from sglang.srt.model_loader.utils import get_model_architecture, set_default_torch_dtype
         from sglang.srt.server_args import set_global_server_args_for_scheduler
         from sglang.srt.speculative.native_draft_spill import NativeDraftSpill
 
@@ -173,6 +192,16 @@ class NativeMPSDraftModel:
         self.tp_group = None
         args = state["server_args"]
         model_config = state["model_config"]
+        config_source = state.get("internlm_config_source")
+        if config_source is not None:
+            from sglang.srt.configs.model_config import ModelConfig
+
+            model_path, revision = config_source
+            if not model_path:
+                raise ValueError("Missing InternLM2 Draft checkpoint for MPS configuration")
+            model_config = ModelConfig.from_server_args(
+                args, model_path=model_path, model_revision=revision, is_draft_model=True,
+            )
         torch.cuda.set_device(self.device)
         set_global_server_args_for_scheduler(args)
         args.use_mla_backend = False
@@ -190,8 +219,11 @@ class NativeMPSDraftModel:
             initialize_dp_attention(server_args=args, model_config=model_config)
             self.tp_group = make_lookahead_tp_group(get_tp_group())
 
+            if not supports_native_draft_architecture(model_config):
+                raise ValueError("Unsupported native MPS Draft architecture")
+            model_class, _ = get_model_architecture(model_config)
             with set_default_torch_dtype(model_config.dtype), torch.device("meta"):
-                self.model = Qwen3ForCausalLM(model_config.hf_config)
+                self.model = model_class(config=model_config.hf_config)
             _bind_module_tensors(self.model, state["parameters"], state["buffers"], self.device)
             self.model.eval()
 

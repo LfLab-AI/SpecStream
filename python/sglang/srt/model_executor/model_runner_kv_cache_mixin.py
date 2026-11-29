@@ -77,6 +77,16 @@ class ModelRunnerKVCacheMixin:
         return (os.environ.get("SPECSTREAM_DRAFT_CPU_ATTENTION") == "1"
                 and getattr(self.server_args, "spectre_role", None) == "draft")
 
+    def _supports_native_internlm(self):
+        config = self.model_config.hf_config
+        return (os.getenv("SPECSTREAM_NATIVE_INTERNLM") == "1"
+                and config.model_type == "internlm2"
+                and config.architectures == ["InternLM2ForCausalLM"]
+                and config.num_key_value_heads == 8
+                and self.model_config.head_dim == self.model_config.v_head_dim == 128
+                and self.kv_cache_dtype == torch.bfloat16
+                and self.server_args.tp_size == 2)
+
     def _native_target_pool_sizes(self: ModelRunner) -> Optional[Tuple[int, int]]:
         physical = os.getenv("SPECSTREAM_NATIVE_TARGET_GPU_SLOTS")
         logical = os.getenv("SPECSTREAM_NATIVE_LOGICAL_SLOTS")
@@ -100,11 +110,12 @@ class ModelRunnerKVCacheMixin:
             or args.prefill_attention_backend not in (None, "fa3")
             or args.decode_attention_backend not in (None, "fa3")
             or self.device != "cuda" or self.kv_cache_dtype != torch.bfloat16
-            or self.model_config.hf_config.model_type != "qwen3"
+            or (self.model_config.hf_config.model_type != "qwen3"
+                and not self._supports_native_internlm())
             or self.use_mla_backend or self.is_hybrid_swa or self.mambaish_config is not None
         ):
             raise ValueError(
-                "Native Target overflow requires dense BF16 Qwen3 STANDALONE, FA3, "
+                "Native Target overflow requires dense BF16 Qwen3/InternLM2 STANDALONE, FA3, "
                 "TP2, topk=1, page_size=1 and ordinary scheduling without shared cache"
             )
         return physical, logical
@@ -946,12 +957,13 @@ class ModelRunnerKVCacheMixin:
         """Profile GPU memory and resolve all pool parameters into a config."""
         if self._uses_cpu_draft_history():
             args = self.server_args
-            if (self.model_config.hf_config.model_type != "qwen3" or self.is_hybrid_swa
+            if ((self.model_config.hf_config.model_type != "qwen3"
+                 and not self._supports_native_internlm()) or self.is_hybrid_swa
                     or self.pp_size != 1 or not args.disable_cuda_graph
                     or args.attention_backend != "fa3" or args.page_size != 1
                     or args.prefill_attention_backend not in (None, "fa3")
                     or args.decode_attention_backend not in (None, "fa3")):
-                raise ValueError("CPU Draft attention requires dense Qwen3, FA3, page_size=1, PP=1 and graphs disabled")
+                raise ValueError("CPU Draft attention requires dense Qwen3/InternLM2, FA3, page_size=1, PP=1 and graphs disabled")
             profiled_tokens = args.max_total_tokens
             if profiled_tokens is None or profiled_tokens < 1:
                 raise ValueError("CPU Draft history requires an explicit --max-total-tokens host slot budget")

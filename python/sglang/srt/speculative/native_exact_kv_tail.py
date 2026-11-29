@@ -10,18 +10,28 @@ import torch
 
 
 class NativeExactKVTail:
-    def __init__(self, worker, target, draft, size):
-        if size != 512:
+    def __init__(self, worker, target, draft, target_size, draft_size):
+        if target_size != 512:
             raise ValueError("SPECSTREAM_NATIVE_STRICT_GPU_TAIL must be 512 when enabled")
-        if target is None or draft is None or target.min_gpu_tail != size:
+        if draft_size not in (512, 1024, "resident"):
+            raise ValueError("SPECSTREAM_NATIVE_STRICT_DRAFT_GPU_TAIL must be 512, 1024, or resident")
+        if target is None or draft is None or target.min_gpu_tail != target_size:
             raise ValueError("Exact KV tails require split Target and Draft pools and matching Target tail protection")
+        if draft_size != "resident" and draft_size > draft.gpu_slots:
+            raise ValueError("The exact Draft GPU tail must fit the Draft KV pool")
         if worker._native_joint_resize is not None:
             raise ValueError("Exact KV tails currently require fixed physical addressing")
         if not worker.server_args.disable_cuda_graph or not worker.server_args.disable_piecewise_cuda_graph:
             raise ValueError("Exact KV tails require CUDA graphs to be disabled")
-        self.size = size
+        self.target_size = target_size
+        self.draft_size = draft_size
         self.target = target
         self.draft = draft
+        self.draft_resident = draft_size == "resident"
+        if self.draft_resident:
+            self.draft.require_gpu_resident()
+        else:
+            self.draft.strict_gpu_tail = draft_size
         self.allocator = worker.token_to_kv_pool_allocator
         self.rank = worker.tp_rank
         self.decode_round = 0
@@ -52,6 +62,8 @@ class NativeExactKVTail:
     def check(self, batch, boundary):
         if boundary == "before_decode":
             self.decode_round += 1
+        if self.draft_resident and self.draft.cpu_resident_tokens:
+            raise RuntimeError("GPU-resident Draft unexpectedly has CPU KV")
         owners = [
             req for req in batch.reqs
             if req.req_pool_idx is not None and req.kv_committed_len > 0 and not req.finished()
@@ -69,13 +81,14 @@ class NativeExactKVTail:
         if any(np.any(row <= 0) for row in rows):
             raise RuntimeError("An exact KV tail cannot move unallocated or speculative slots")
         target_victims, draft_victims, observations = [], [], []
+        exact = boundary == "before_decode"
         for req, logical in zip(owners, rows):
-            resident = min(self.size, len(logical))
-            exact = boundary == "before_decode"
-            target_victims.append(self._placement(self.target, logical, resident, req.rid, "Target", exact))
-            draft_victims.append(self._placement(self.draft, logical, resident, req.rid, "Draft", exact))
+            target_resident = min(self.target_size, len(logical))
+            draft_resident = len(logical) if self.draft_resident else min(self.draft_size, len(logical))
+            target_victims.append(self._placement(self.target, logical, target_resident, req.rid, "Target", exact))
+            draft_victims.append(self._placement(self.draft, logical, draft_resident, req.rid, "Draft", exact))
             observations.append(dict(request_id=req.rid, committed=len(logical),
-                                     target_gpu=resident, draft_gpu=resident))
+                                     target_gpu=target_resident, draft_gpu=draft_resident))
 
         target_victims = np.concatenate(target_victims)
         draft_victims = np.concatenate(draft_victims)
@@ -100,5 +113,6 @@ class NativeExactKVTail:
                 stream.write(json.dumps(dict(
                     time_ns=time.time_ns(), round_id=self.decode_round, boundary=boundary, rank=self.rank,
                     batch_size=len(batch.reqs), target_moved=len(target_victims),
-                    draft_moved=len(draft_victims), requests=observations,
+                    draft_moved=len(draft_victims), target_tail_tokens=self.target_size,
+                    draft_tail_tokens=self.draft_size, requests=observations,
                 ), separators=(",", ":")) + "\n")
