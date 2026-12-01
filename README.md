@@ -52,40 +52,27 @@ The client reports completed requests, generated tokens, elapsed time, and end-t
 
 ### LongBench v2
 
-Start the server as shown above and prepare all 503 requests with its Target tokenizer.
-This example trims long contexts in the middle to fit 16,384 input tokens while keeping each question and its choices. [LongBench v2 dataset](https://huggingface.co/datasets/zai-org/LongBench-v2)
+For a full run, set up the server with enough model context and KV capacity for the longest prompt, 1,024 output tokens, and speculative decoding overhead. [LongBench v2 dataset](https://huggingface.co/datasets/zai-org/LongBench-v2)
 
 ```sh
-TARGET_TOKENIZER=/models/Qwen3-32B python - <<'PY'
+python - <<'PY'
 import json
-import os
 
 from huggingface_hub import hf_hub_download
-from transformers import AutoTokenizer
 
-tokenizer = AutoTokenizer.from_pretrained(os.environ["TARGET_TOKENIZER"])
 data = hf_hub_download("zai-org/LongBench-v2", "data.json", repo_type="dataset")
-input_limit = 16384
-
-def encode(text):
-    return tokenizer.encode(text, add_special_tokens=False, verbose=False)
-
 with open(data, encoding="utf-8") as source, open("longbench_v2.jsonl", "w", encoding="utf-8") as output:
     for row in json.load(source):
         choices = "\n".join(f"{letter}. {row['choice_' + letter]}" for letter in "ABCD")
-        suffix = encode(f"\n\nQuestion: {row['question']}\n{choices}\nReply with the option letter.")
-        budget = input_limit - len(suffix)
-        if budget <= 0:
-            raise ValueError("Question and choices exceed the input token limit")
-        context = encode(row["context"])
-        if len(context) > budget:
-            half = budget // 2
-            context = context[:half] + context[-(budget - half):]
-        output.write(json.dumps({"input_ids": context + suffix}) + "\n")
+        prompt = (
+            f"{row['context']}\n\nQuestion: {row['question']}\n"
+            f"{choices}\nReply with the option letter."
+        )
+        output.write(json.dumps({"text": prompt}, ensure_ascii=False) + "\n")
 PY
 
 python scripts/specstream/check_e2e.py \
-  --jsonl longbench_v2.jsonl --concurrency 4 --max-new-tokens 64 --timeout 1800
+  --jsonl longbench_v2.jsonl --concurrency 4 --max-new-tokens 1024 --timeout 1800
 ```
 
 A successful run reports `completed: 503`, `errors: 0`, and `output_tokens_per_second`.
