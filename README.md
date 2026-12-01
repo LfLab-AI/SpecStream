@@ -52,22 +52,10 @@ The client reports completed requests, generated tokens, elapsed time, and end-t
 
 ### LongBench v2
 
-For a full run, set up the server with enough model context and KV capacity for the longest prompt, 1,024 output tokens, and speculative decoding overhead. Place the local LongBench v2 `data.json` file in the working directory.
+For a full run, set up the server with enough model context and KV capacity for the longest prompt, 1,024 output tokens, and speculative decoding overhead.
+Each line of `longbench_v2.jsonl` contains one `{"text": "..."}` request with the context, question, and four choices.
 
 ```sh
-python - <<'PY'
-import json
-
-with open("data.json", encoding="utf-8") as source, open("longbench_v2.jsonl", "w", encoding="utf-8") as output:
-    for row in json.load(source):
-        choices = "\n".join(f"{letter}. {row['choice_' + letter]}" for letter in "ABCD")
-        prompt = (
-            f"{row['context']}\n\nQuestion: {row['question']}\n"
-            f"{choices}\nReply with the option letter."
-        )
-        output.write(json.dumps({"text": prompt}, ensure_ascii=False) + "\n")
-PY
-
 python scripts/specstream/check_e2e.py \
   --jsonl longbench_v2.jsonl --concurrency 4 --max-new-tokens 1024 --timeout 1800
 ```
