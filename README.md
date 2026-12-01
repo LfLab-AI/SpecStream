@@ -52,16 +52,13 @@ The client reports completed requests, generated tokens, elapsed time, and end-t
 
 ### LongBench v2
 
-For a full run, set up the server with enough model context and KV capacity for the longest prompt, 1,024 output tokens, and speculative decoding overhead. [LongBench v2 dataset](https://huggingface.co/datasets/zai-org/LongBench-v2)
+For a full run, set up the server with enough model context and KV capacity for the longest prompt, 1,024 output tokens, and speculative decoding overhead. Place the local LongBench v2 `data.json` file in the working directory.
 
 ```sh
 python - <<'PY'
 import json
 
-from huggingface_hub import hf_hub_download
-
-data = hf_hub_download("zai-org/LongBench-v2", "data.json", repo_type="dataset")
-with open(data, encoding="utf-8") as source, open("longbench_v2.jsonl", "w", encoding="utf-8") as output:
+with open("data.json", encoding="utf-8") as source, open("longbench_v2.jsonl", "w", encoding="utf-8") as output:
     for row in json.load(source):
         choices = "\n".join(f"{letter}. {row['choice_' + letter]}" for letter in "ABCD")
         prompt = (
