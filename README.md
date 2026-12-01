@@ -75,8 +75,6 @@ python scripts/specstream/check_e2e.py \
   --jsonl longbench_v2.jsonl --concurrency 4 --max-new-tokens 1024 --timeout 1800
 ```
 
-A successful run reports `completed: 503`, `errors: 0`, and `output_tokens_per_second`.
-
 ## Runtime source
 
 - [`csrc/specstream_smctrl`](csrc/specstream_smctrl) contains the vendored `libsmctrl` library, its CUDA validator, and build files. SpecStream uses it for optional Texture Processing Cluster (TPC) partitioning, with masks scoped to a CUDA stream or a dedicated process. See the [build and validation guide](csrc/specstream_smctrl/README.md).
