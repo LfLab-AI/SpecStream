@@ -4,7 +4,7 @@ SpecStream serves long-context speculative decoding with separate Target and Dra
 
 ## Installation
 
-Use Linux, NVIDIA A800 GPUs, CUDA, Python 3.10 or newer, and a C++ compiler for the CPU attention extension. The dual-GPU launcher also uses NVIDIA MPS. Install from the repository root.
+Use Linux, CUDA, Python 3.10 or newer, and a C++ compiler for the CPU attention extension. The dual-GPU launcher also uses NVIDIA MPS. Install from the repository root.
 
 ```sh
 python -m pip install -e ./python
